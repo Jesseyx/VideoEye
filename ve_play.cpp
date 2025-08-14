@@ -166,7 +166,7 @@ typedef struct VideoState {
 	AVStream *audio_st;
 	PacketQueue audioq;
 	int audio_hw_buf_size;
-	DECLARE_ALIGNED(16,uint8_t,audio_buf2)[AVCODEC_MAX_AUDIO_FRAME_SIZE * 4];
+	// DECLARE_ALIGNED(16,uint8_t,audio_buf2)[AVCODEC_MAX_AUDIO_FRAME_SIZE * 4];
 	uint8_t silence_buf[SDL_AUDIO_BUFFER_SIZE];
 	uint8_t *audio_buf;
 	uint8_t *audio_buf1;
@@ -577,7 +577,7 @@ int ve_param_vframe(VideoState *is,AVFrame *pFrame,AVPacket *packet){
 		pict_type.Format(_T("Unknown"));
 	}
 
-	reference.Format(_T("%d"),pFrame->reference);
+	// reference.Format(_T("%d"),pFrame->reference);
 	pts.Format(_T("%d"),pFrame->pkt_pts);
 	codednum.Format(_T("%d"),pFrame->coded_picture_number);
 
@@ -597,17 +597,17 @@ int ve_param_vframe(VideoState *is,AVFrame *pFrame,AVPacket *packet){
 	dlg->dfanalysis->mb_stride = pCodecCtx->width/16+1;
 	//宏块总数，最后一行不足一个的按一个算
 	dlg->dfanalysis->mb_sum = ((pCodecCtx->height+15)>>4)*(pCodecCtx->width/16+1);
-	dlg->dfanalysis->mb_type = (int *)pFrame->mb_type;
+	// dlg->dfanalysis->mb_type = (int *)pFrame->mb_type;
 	//运动矢量
-	dlg->dfanalysis->motion_val0 = (short (*)[2])pFrame->motion_val[0];
-	dlg->dfanalysis->motion_val1 = (short (*)[2])pFrame->motion_val[1];
-	dlg->dfanalysis->motion_subsample_log2 = pFrame->motion_subsample_log2;
+	// dlg->dfanalysis->motion_val0 = (short (*)[2])pFrame->motion_val[0];
+	// dlg->dfanalysis->motion_val1 = (short (*)[2])pFrame->motion_val[1];
+	// dlg->dfanalysis->motion_subsample_log2 = pFrame->motion_subsample_log2;
 	dlg->dfanalysis->mb_width =(pCodecCtx->width+15)>>4;
 	
 	dlg->dfanalysis->codec_id=pCodecCtx->codec_id;
-	//--------------------
-	dlg->dfanalysis->ref_index0 = (char *)pFrame->ref_index[0];
-	dlg->dfanalysis->ref_index1 = (char *)pFrame->ref_index[1];
+	// //--------------------
+	// dlg->dfanalysis->ref_index0 = (char *)pFrame->ref_index[0];
+	// dlg->dfanalysis->ref_index1 = (char *)pFrame->ref_index[1];
 	//其他相关的参数
 	dlg->dfanalysis->frame_index = vframe_index;
 	dlg->dfanalysis->pict_type = pFrame->pict_type;
@@ -629,9 +629,9 @@ int ve_param_vframe(VideoState *is,AVFrame *pFrame,AVPacket *packet){
 	dlg->dfanalysis->pix_fmt=pCodecCtx->pix_fmt;
 
 	//当解码音频和图片的时候此值为空
-	if(pFrame->owner!=NULL){
-		dlg->dfanalysis->refs = pFrame->owner->refs;
-	}
+	// if(pFrame->owner!=NULL){
+	// 	dlg->dfanalysis->refs = pFrame->owner->refs;
+	// }
 	//精确的时间，以微秒为单位
 	//PTS*time_base=真正的时间
 	//注意：time_base指的是AVStream里面的，其他地方也有，但是不能用于计算时间
@@ -2230,7 +2230,7 @@ static int video_thread(void *arg)
 {
 	AVPacket pkt = { 0 };
 	VideoState *is = (VideoState *)arg;
-	AVFrame *frame = avcodec_alloc_frame();
+	AVFrame *frame = av_frame_alloc();
 	int64_t pts_int = AV_NOPTS_VALUE, pos = -1;
 	double pts;
 	int ret;
@@ -2259,7 +2259,7 @@ static int video_thread(void *arg)
 		while (is->paused && !is->videoq.abort_request)
 			SDL_Delay(10);
 
-		avcodec_get_frame_defaults(frame);
+		av_frame_unref(frame);
 		av_free_packet(&pkt);
 		//解码一帧视频
 		ret = get_video_frame(is, frame, &pts_int, &pkt);
@@ -2363,7 +2363,7 @@ the_end:
 	avfilter_graph_free(&graph);
 #endif
 	av_free_packet(&pkt);
-	avcodec_free_frame(&frame);
+	av_frame_free(&frame);
 	return 0;
 }
 
@@ -2518,10 +2518,10 @@ static int audio_decode_frame(VideoState *is, double *pts_ptr)
 		/* NOTE: the audio packet can contain several frames */
 		while (pkt_temp->size > 0 || (!pkt_temp->data && new_packet)) {
 			if (!is->frame) {
-				if (!(is->frame = avcodec_alloc_frame()))
+				if (!(is->frame = av_frame_alloc()))
 					return AVERROR(ENOMEM);
 			} else
-				avcodec_get_frame_defaults(is->frame);
+				av_frame_unref(is->frame);
 
 			if (is->paused)
 				return -1;
@@ -2558,7 +2558,7 @@ static int audio_decode_frame(VideoState *is, double *pts_ptr)
 
 			if (!got_frame) {
 				/* stop sending empty packets if the decoder is finished */
-				if (!pkt_temp->data && dec->codec->capabilities & CODEC_CAP_DELAY)
+				if (!pkt_temp->data && dec->codec->capabilities & AV_CODEC_CAP_DELAY)
 					flush_complete = 1;
 				continue;
 			}
@@ -2594,8 +2594,8 @@ static int audio_decode_frame(VideoState *is, double *pts_ptr)
 
 			if (is->swr_ctx) {
 				const uint8_t **in = (const uint8_t **)is->frame->extended_data;
-				uint8_t *out[] = {is->audio_buf2};
-				int out_count = sizeof(is->audio_buf2) / is->audio_tgt.channels / av_get_bytes_per_sample(is->audio_tgt.fmt);
+				uint8_t *out[] = {is->audio_buf1};
+				int out_count = sizeof(is->audio_buf1) / is->audio_tgt.channels / av_get_bytes_per_sample(is->audio_tgt.fmt);
 				if (wanted_nb_samples != is->frame->nb_samples) {
 					if (swr_set_compensation(is->swr_ctx, (wanted_nb_samples - is->frame->nb_samples) * is->audio_tgt.freq / dec->sample_rate,
 						wanted_nb_samples * is->audio_tgt.freq / dec->sample_rate) < 0) {
@@ -2612,7 +2612,7 @@ static int audio_decode_frame(VideoState *is, double *pts_ptr)
 					fprintf(stderr, "warning: audio buffer is probably too small\n");
 					swr_init(is->swr_ctx);
 				}
-				is->audio_buf = is->audio_buf2;
+				is->audio_buf = is->audio_buf1;
 				resampled_data_size = len2 * is->audio_tgt.channels * av_get_bytes_per_sample(is->audio_tgt.fmt);
 			} else {
 				is->audio_buf = is->frame->data[0];
@@ -2800,8 +2800,8 @@ static int stream_component_open(VideoState *is, int stream_index)
 	avctx->error_concealment = error_concealment;
 
 	if(avctx->lowres) avctx->flags |= CODEC_FLAG_EMU_EDGE;
-	if (fast)   avctx->flags2 |= CODEC_FLAG2_FAST;
-	if(codec->capabilities & CODEC_CAP_DR1)
+	if (fast)   avctx->flags2 |= AV_CODEC_FLAG2_FAST;
+	if(codec->capabilities & AV_CODEC_CAP_DR1)
 		avctx->flags |= CODEC_FLAG_EMU_EDGE;
 	//MetaData?
 	if (!av_dict_get(opts, "threads", NULL, 0))
@@ -2889,7 +2889,7 @@ static void stream_component_close(VideoState *is, int stream_index)
 		swr_free(&is->swr_ctx);
 		av_freep(&is->audio_buf1);
 		is->audio_buf = NULL;
-		avcodec_free_frame(&is->frame);
+		av_frame_free(&is->frame);
 
 		if (is->rdft) {
 			av_rdft_end(is->rdft);
@@ -3220,7 +3220,7 @@ static int read_thread(void *arg)
 				packet_queue_put(&is->videoq, pkt);
 			}
 			if (is->audio_stream >= 0 &&
-				is->audio_st->codec->codec->capabilities & CODEC_CAP_DELAY) {
+				is->audio_st->codec->codec->capabilities & AV_CODEC_CAP_DELAY) {
 					av_init_packet(pkt);
 					pkt->data = NULL;
 					pkt->size = 0;
@@ -3252,7 +3252,7 @@ static int read_thread(void *arg)
 		ve_param_packet(is,pkt);
 		//--------------------
 		if (ret < 0) {
-			if (ret == AVERROR_EOF || url_feof(ic->pb))
+			if (ret == AVERROR_EOF || avio_feof(ic->pb))
 				eof = 1;
 			if (ic->pb && ic->pb->error)
 				break;

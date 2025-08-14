@@ -468,7 +468,7 @@ void codec_release_buffer(AVCodecContext *s, AVFrame *frame);
  * @param fb buffer to free. fb->priv must be a pointer to the FrameBuffer
  *           containing the buffer data.
  */
-void filter_release_buffer(AVFilterBuffer *fb);
+// void filter_release_buffer(AVFilterBuffer *fb);
 
 /**
  * Free all the buffers in the pool. This must be called after all the
@@ -493,5 +493,7 @@ void free_buffer_pool(FrameBuffer **pool);
 #define GET_CH_LAYOUT_DESC(ch_layout)\
     char name[128];\
     av_get_channel_layout_string(name, sizeof(name), 0, ch_layout);
+
+#define CODEC_FLAG_EMU_EDGE        0x4000   ///< Don't draw edges.
 
 #endif /* CMDUTILS_H */

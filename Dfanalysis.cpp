@@ -1188,12 +1188,12 @@ void Dfanalysis::DrawSample(){
 void Dfanalysis::DrawFrame(){
 	//先将解码后的数据转换成RGB格式的，以方便显示
 	AVFrame	*pFrameYUV=NULL;
-	pFrameYUV=avcodec_alloc_frame();
+	pFrameYUV=av_frame_alloc();
 	uint8_t *out_buffer=NULL;
 	struct SwsContext *img_convert_ctx=NULL;
-	out_buffer=new uint8_t[avpicture_get_size(PIX_FMT_BGR24, width, height)];
-	avpicture_fill((AVPicture *)pFrameYUV, out_buffer, PIX_FMT_BGR24, width, height);
-	img_convert_ctx = sws_getContext(width, height, pix_fmt, width, height, PIX_FMT_BGR24, SWS_BICUBIC, NULL, NULL, NULL); 
+	out_buffer=new uint8_t[avpicture_get_size(AV_PIX_FMT_BGR24, width, height)];
+	avpicture_fill((AVPicture *)pFrameYUV, out_buffer, AV_PIX_FMT_BGR24, width, height);
+	img_convert_ctx = sws_getContext(width, height, pix_fmt, width, height, AV_PIX_FMT_BGR24, SWS_BICUBIC, NULL, NULL, NULL); 
 	sws_scale(img_convert_ctx, (const uint8_t* const*)data, linesize, 0, height, pFrameYUV->data, pFrameYUV->linesize);
 	sws_freeContext(img_convert_ctx);
 

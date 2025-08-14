@@ -60,6 +60,7 @@
 #include "libavutil/eval.h"
 #include "libavutil/dict.h"
 #include "libavutil/opt.h"
+#include "libavcodec/codec.h"
 #include "cmdutils.h"
 //#include "version.h"
 #if CONFIG_NETWORK
@@ -77,7 +78,7 @@ const int this_year = 2012;
 
 static FILE *report_file;
 
-const AVPixFmtDescriptor av_pix_fmt_descriptors[PIX_FMT_NB];
+const AVPixFmtDescriptor av_pix_fmt_descriptors[AV_PIX_FMT_NB];
 
 void init_opts(void)
 {
@@ -848,12 +849,12 @@ static void print_codec(const AVCodec *c)
 
     if (c->type == AVMEDIA_TYPE_VIDEO) {
         printf("    Threading capabilities: ");
-        switch (c->capabilities & (CODEC_CAP_FRAME_THREADS |
-                                   CODEC_CAP_SLICE_THREADS)) {
-        case CODEC_CAP_FRAME_THREADS |
-             CODEC_CAP_SLICE_THREADS: printf("frame and slice"); break;
-        case CODEC_CAP_FRAME_THREADS: printf("frame");           break;
-        case CODEC_CAP_SLICE_THREADS: printf("slice");           break;
+        switch (c->capabilities & (AV_CODEC_CAP_FRAME_THREADS |
+                                   AV_CODEC_CAP_SLICE_THREADS)) {
+        case AV_CODEC_CAP_FRAME_THREADS |
+             AV_CODEC_CAP_SLICE_THREADS: printf("frame and slice"); break;
+        case AV_CODEC_CAP_FRAME_THREADS: printf("frame");           break;
+        case AV_CODEC_CAP_SLICE_THREADS: printf("slice");           break;
         default:                      printf("no");              break;
         }
         printf("\n");
@@ -1024,11 +1025,11 @@ static void print_codecs(int encoder)
 
         while ((codec = next_codec_for_id(desc->id, codec, encoder))) {
             printf(" %c", get_media_type_char(desc->type));
-            printf((codec->capabilities & CODEC_CAP_FRAME_THREADS) ? "F" : ".");
-            printf((codec->capabilities & CODEC_CAP_SLICE_THREADS) ? "S" : ".");
-            printf((codec->capabilities & CODEC_CAP_EXPERIMENTAL)  ? "X" : ".");
-            printf((codec->capabilities & CODEC_CAP_DRAW_HORIZ_BAND)?"B" : ".");
-            printf((codec->capabilities & CODEC_CAP_DR1)           ? "D" : ".");
+            printf((codec->capabilities & AV_CODEC_CAP_FRAME_THREADS) ? "F" : ".");
+            printf((codec->capabilities & AV_CODEC_CAP_SLICE_THREADS) ? "S" : ".");
+            printf((codec->capabilities & AV_CODEC_CAP_EXPERIMENTAL)  ? "X" : ".");
+            printf((codec->capabilities & AV_CODEC_CAP_DRAW_HORIZ_BAND)?"B" : ".");
+            printf((codec->capabilities & AV_CODEC_CAP_DR1)           ? "D" : ".");
 
             printf(" %-20s %s", codec->name, codec->long_name ? codec->long_name : "");
             if (strcmp(codec->name, desc->name))
@@ -1057,7 +1058,7 @@ int show_bsfs(void *optctx, const char *opt, const char *arg)
     AVBitStreamFilter *bsf = NULL;
 
     printf("Bitstream filters:\n");
-    while ((bsf = av_bitstream_filter_next(bsf)))
+    while ((av_bitstream_filter_next(bsf)))
         printf("%s\n", bsf->name);
     printf("\n");
     return 0;
@@ -1112,8 +1113,7 @@ int show_filters(void *optctx, const char *opt, const char *arg)
 
 int show_pix_fmts(void *optctx, const char *opt, const char *arg)
 {
-    enum AVPixelFormat pix_fmt;
-	int i;
+    const AVPixFmtDescriptor *pix_desc = NULL;
 
     printf("Pixel formats:\n"
            "I.... = Supported Input  format for conversion\n"
@@ -1129,18 +1129,14 @@ int show_pix_fmts(void *optctx, const char *opt, const char *arg)
 #   define sws_isSupportedOutput(x) 0
 #endif
 
-	for (int i = 0; i < AV_PIX_FMT_NB; i++)
-    //for (pix_fmt = (AVPixelFormat)0; pix_fmt < AV_PIX_FMT_NB; pix_fmt++)
-	{
-        const AVPixFmtDescriptor *pix_desc = &av_pix_fmt_descriptors[i];
-        if(!pix_desc->name)
-            continue;
+    while ((pix_desc = av_pix_fmt_desc_next(pix_desc))) {
+        enum AVPixelFormat av_unused pix_fmt = av_pix_fmt_desc_get_id(pix_desc);
         printf("%c%c%c%c%c %-16s       %d            %2d\n",
-               sws_isSupportedInput (i)      ? 'I' : '.',
-               sws_isSupportedOutput(i)      ? 'O' : '.',
-               pix_desc->flags & PIX_FMT_HWACCEL   ? 'H' : '.',
-               pix_desc->flags & PIX_FMT_PAL       ? 'P' : '.',
-               pix_desc->flags & PIX_FMT_BITSTREAM ? 'B' : '.',
+               sws_isSupportedInput (pix_fmt)              ? 'I' : '.',
+               sws_isSupportedOutput(pix_fmt)              ? 'O' : '.',
+               pix_desc->flags & AV_PIX_FMT_FLAG_HWACCEL   ? 'H' : '.',
+               pix_desc->flags & AV_PIX_FMT_FLAG_PAL       ? 'P' : '.',
+               pix_desc->flags & AV_PIX_FMT_FLAG_BITSTREAM ? 'B' : '.',
                pix_desc->name,
                pix_desc->nb_components,
                av_get_bits_per_pixel(pix_desc));
@@ -1582,16 +1578,16 @@ int codec_get_buffer(AVCodecContext *s, AVFrame *frame)
     buf->refcount++;
 
     frame->opaque        = buf;
-    frame->type          = FF_BUFFER_TYPE_USER;
+    // frame->type          = FF_BUFFER_TYPE_USER;
     frame->extended_data = frame->data;
-    frame->pkt_pts       = s->pkt ? s->pkt->pts : AV_NOPTS_VALUE;
+    // frame->pkt_pts       = s->pkt ? s->pkt->pts : AV_NOPTS_VALUE;
     frame->width         = buf->w;
     frame->height        = buf->h;
     frame->format        = buf->pix_fmt;
     frame->sample_aspect_ratio = s->sample_aspect_ratio;
 
     for (i = 0; i < FF_ARRAY_ELEMS(buf->data); i++) {
-        frame->base[i]     = buf->base[i];  // XXX h264.c uses base though it shouldn't
+        // frame->base[i]     = buf->base[i];  // XXX h264.c uses base though it shouldn't
         frame->data[i]     = buf->data[i];
         frame->linesize[i] = buf->linesize[i];
     }
@@ -1620,10 +1616,10 @@ void codec_release_buffer(AVCodecContext *s, AVFrame *frame)
     FrameBuffer *buf = (FrameBuffer *)(frame->opaque);
     int i;
 
-    if(frame->type!=FF_BUFFER_TYPE_USER) {
-        avcodec_default_release_buffer(s, frame);
-        return;
-    }
+    // if(frame->type!=FF_BUFFER_TYPE_USER) {
+    //     avcodec_default_release_buffer(s, frame);
+    //     return;
+    // }
 
     for (i = 0; i < FF_ARRAY_ELEMS(frame->data); i++)
         frame->data[i] = NULL;
@@ -1631,12 +1627,12 @@ void codec_release_buffer(AVCodecContext *s, AVFrame *frame)
     unref_buffer(buf);
 }
 
-void filter_release_buffer(AVFilterBuffer *fb)
-{
-    FrameBuffer *buf = (FrameBuffer *)(fb->priv);
-    av_free(fb);
-    unref_buffer(buf);
-}
+// void filter_release_buffer(AVFilterBuffer *fb)
+// {
+//     FrameBuffer *buf = (FrameBuffer *)(fb->priv);
+//     av_free(fb);
+//     unref_buffer(buf);
+// }
 
 void free_buffer_pool(FrameBuffer **pool)
 {

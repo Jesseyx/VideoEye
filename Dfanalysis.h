@@ -16,6 +16,7 @@
 #include "stdafx.h"
 #include "resource.h"
 #include "Dfanalysispic.h"
+#include "libavcodec/mpegutils.h"
 // Dfanalysis ¶Ô»°¿ò
 class CVideoEyeDlg;
 
